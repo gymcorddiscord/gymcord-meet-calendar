@@ -1,6 +1,25 @@
 (function () {
   "use strict";
 
+  var LOADING_PHRASES = [
+    "Warming up", "Throwing timers", "Podium training", "Chalking up", "Saluting the judges",
+    "Sticking the landing", "Spotting the vault", "Taping up the grips", "Rosin on the bars", "Checking the springboard"
+  ];
+  function randomLoadingPhrase(exclude) {
+    var pool = exclude ? LOADING_PHRASES.filter(function (p) { return p !== exclude; }) : LOADING_PHRASES;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  (function () {
+    var mainText = document.getElementById("agendaLoadingText");
+    var pillText = document.getElementById("loadingPillText");
+    if (mainText) {
+      var chosen = randomLoadingPhrase();
+      mainText.textContent = chosen + "…";
+      if (pillText) pillText.textContent = randomLoadingPhrase(chosen) + "…";
+    }
+  })();
+
   /* Icon paths from Simple Icons (CC0), used unmodified: https://simpleicons.org */
   var ICON_GOOGLE_CAL = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M18.316 5.684H24v12.632h-5.684V5.684zM5.684 24h12.632v-5.684H5.684V24zM18.316 5.684V0H1.895A1.894 1.894 0 0 0 0 1.895v16.421h5.684V5.684h12.632zm-7.207 6.25v-.065c.272-.144.5-.349.687-.617s.279-.595.279-.982c0-.379-.099-.72-.3-1.025a2.05 2.05 0 0 0-.832-.714 2.703 2.703 0 0 0-1.197-.257c-.6 0-1.094.156-1.481.467-.386.311-.65.671-.793 1.078l1.085.452c.086-.249.224-.461.413-.633.189-.172.445-.257.767-.257.33 0 .602.088.816.264a.86.86 0 0 1 .322.703c0 .33-.12.589-.36.778-.24.19-.535.284-.886.284h-.567v1.085h.633c.407 0 .748.109 1.02.327.272.218.407.499.407.843 0 .336-.129.614-.387.832s-.565.327-.924.327c-.351 0-.651-.103-.897-.311-.248-.208-.422-.502-.521-.881l-1.096.452c.178.616.505 1.082.977 1.401.472.319.984.478 1.538.477a2.84 2.84 0 0 0 1.293-.291c.382-.193.684-.458.902-.794.218-.336.327-.72.327-1.149 0-.429-.115-.797-.344-1.105a2.067 2.067 0 0 0-.881-.689zm2.093-1.931l.602.913L15 10.045v5.744h1.187V8.446h-.827l-2.158 1.557zM22.105 0h-3.289v5.184H24V1.895A1.894 1.894 0 0 0 22.105 0zm-3.289 23.5l4.684-4.684h-4.684V23.5zM0 22.105C0 23.152.848 24 1.895 24h3.289v-5.184H0v3.289z"/></svg>';
   var ICON_APPLE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>';
@@ -39,26 +58,21 @@
 
   /* ================= Theme toggle ================= */
   (function () {
-    var KEY = "gymcord-calendar-theme";
+    var KEY = "gymcordCalendarTheme";
     var root = document.documentElement;
     var toggle = document.getElementById("themeToggle");
-    var icon = document.getElementById("themeIcon");
-    var label = document.getElementById("themeLabel");
 
     function apply(theme) {
       root.setAttribute("data-theme", theme);
-      if (theme === "dark") {
-        icon.textContent = "☀️";
-        label.textContent = "Light mode";
-      } else {
-        icon.textContent = "🌙";
-        label.textContent = "Dark mode";
-      }
+      toggle.textContent = theme === "light" ? "☀️" : "🌙";
       try { window.localStorage.setItem(KEY, theme); } catch (e) {}
     }
 
     var stored = null;
     try { stored = window.localStorage.getItem(KEY); } catch (e) {}
+    if (!stored) {
+      stored = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+    }
     apply(stored === "light" ? "light" : "dark");
 
     toggle.addEventListener("click", function () {
@@ -368,7 +382,12 @@
     console.log("[gymcord-calendar] " + cls + ": " + text);
   }
 
-  function loadEvents() {
+  function snapshotEvents() {
+    var snap = (window.GYMCORD_SNAPSHOT && window.GYMCORD_SNAPSHOT.events) || [];
+    return snap.map(normalizeSnapshotEvent);
+  }
+
+  function fetchLiveEvents() {
     var controller = ("AbortController" in window) ? new AbortController() : null;
     var timer = controller ? setTimeout(function () { controller.abort(); }, FETCH_TIMEOUT_MS) : null;
 
@@ -380,17 +399,11 @@
       })
       .then(function (text) {
         if (text.indexOf("BEGIN:VCALENDAR") === -1) throw new Error("unexpected response body");
-        var events = parseICS(text).map(addContinent);
-        setStatus("live", "Showing the live Gymcord calendar.");
-        return events;
+        return parseICS(text).map(addContinent);
       })
       .catch(function (err) {
         if (timer) clearTimeout(timer);
-        console.warn("Live calendar fetch failed, falling back to saved snapshot.", err);
-        var snap = (window.GYMCORD_SNAPSHOT && window.GYMCORD_SNAPSHOT.events) || [];
-        var events = snap.map(normalizeSnapshotEvent);
-        setStatus("snapshot", "Live calendar fetch unavailable right now \u2014 showing a saved snapshot from " + (window.GYMCORD_SNAPSHOT ? window.GYMCORD_SNAPSHOT.exportedAt : "earlier") + ". Newer meets may be missing.");
-        return events;
+        throw err;
       });
   }
 
@@ -451,9 +464,11 @@
   }
 
   /* ================= State + rendering ================= */
+  var PAGE_SIZE = 10;
   var ALL_EVENTS = [];
   var searchTerm = "";
   var activeContinents = null; // null = all
+  var visibleCount = PAGE_SIZE;
 
   var agendaContainer = document.getElementById("agendaContainer");
   var searchInput = document.getElementById("searchInput");
@@ -473,6 +488,7 @@
     allChip.textContent = "All regions";
     allChip.addEventListener("click", function () {
       activeContinents = null;
+      visibleCount = PAGE_SIZE;
       buildChips();
       renderAgenda();
     });
@@ -492,6 +508,7 @@
           else activeContinents.add(c.name);
           if (activeContinents.size === 0 || activeContinents.size === presentContinents().length) activeContinents = null;
         }
+        visibleCount = PAGE_SIZE;
         buildChips();
         renderAgenda();
       });
@@ -607,9 +624,11 @@
       return;
     }
 
+    var visible = filtered.slice(0, visibleCount);
+
     var groups = {};
     var order = [];
-    filtered.forEach(function (ev) {
+    visible.forEach(function (ev) {
       var key = monthKey(ev);
       if (!groups[key]) { groups[key] = { label: monthLabel(ev), events: [] }; order.push(key); }
       groups[key].events.push(ev);
@@ -626,10 +645,27 @@
       groups[key].events.forEach(function (ev) { group.appendChild(buildEventRow(ev)); });
       agendaContainer.appendChild(group);
     });
+
+    var remaining = filtered.length - visible.length;
+    if (remaining > 0) {
+      var showMoreWrap = document.createElement("div");
+      showMoreWrap.className = "show-more-wrap";
+      var showMoreBtn = document.createElement("button");
+      showMoreBtn.type = "button";
+      showMoreBtn.className = "btn btn-secondary";
+      showMoreBtn.textContent = "Show " + Math.min(PAGE_SIZE, remaining) + " more (" + remaining + " left)";
+      showMoreBtn.addEventListener("click", function () {
+        visibleCount += PAGE_SIZE;
+        renderAgenda();
+      });
+      showMoreWrap.appendChild(showMoreBtn);
+      agendaContainer.appendChild(showMoreWrap);
+    }
   }
 
   searchInput.addEventListener("input", function () {
     searchTerm = searchInput.value.trim().toLowerCase();
+    visibleCount = PAGE_SIZE;
     renderAgenda();
   });
 
@@ -742,12 +778,32 @@
   });
 
   /* ================= Init ================= */
-  loadEvents().then(function (events) {
+  var loadingPill = document.getElementById("loadingPill");
+
+  function applyEvents(events) {
     var cutoff = startOfTodayUTC();
     ALL_EVENTS = events
       .filter(function (e) { return e.endDate.getTime() >= cutoff.getTime(); })
       .sort(function (a, b) { return a.startDate - b.startDate; });
     buildChips();
     renderAgenda();
-  });
+  }
+
+  // Show the saved snapshot immediately (no network wait), then quietly swap in
+  // live data in the background if the CORS-proxy fetch succeeds.
+  applyEvents(snapshotEvents());
+  setStatus("snapshot", "Showing a saved snapshot from " + (window.GYMCORD_SNAPSHOT ? window.GYMCORD_SNAPSHOT.exportedAt : "earlier") + " while checking for live updates.");
+
+  if (loadingPill) loadingPill.hidden = false;
+  fetchLiveEvents()
+    .then(function (events) {
+      applyEvents(events);
+      setStatus("live", "Showing the live Gymcord calendar.");
+    })
+    .catch(function (err) {
+      console.warn("Live calendar fetch failed, keeping the saved snapshot.", err);
+    })
+    .then(function () {
+      if (loadingPill) loadingPill.hidden = true;
+    });
 })();

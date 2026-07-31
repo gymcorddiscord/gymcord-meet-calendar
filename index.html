@@ -75,25 +75,38 @@
   }
 
   /* ---------- Header ---------- */
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 20;
+  .hero {
+    background: linear-gradient(100deg, #c026d3 0%, #8b5cf6 35%, #64748b 55%, #22c55e 100%);
+    padding: 28px 24px;
+  }
+  .hero-inner {
+    max-width: 900px;
+    margin: 0 auto;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 20px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    gap: 14px;
   }
-  .header-title { font-weight: 700; font-size: 16px; color: var(--text); }
+  .hero h1 {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: .2px;
+    color: #fff;
+    text-shadow: 0 1px 4px rgba(0,0,0,.35);
+  }
   .theme-toggle {
-    background: transparent; color: var(--text-muted); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 8px 12px; font-size: 13px; font-weight: 600;
-    cursor: pointer; flex-shrink: 0; display: flex; align-items: center; gap: 6px;
+    margin-left: auto;
+    width: 44px; height: 44px;
+    border-radius: 12px;
+    background: rgba(10,14,20,0.55);
+    border: 1px solid rgba(255,255,255,0.25);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color .2s ease, transform .1s ease;
   }
-  .theme-toggle:hover { color: var(--text); background: var(--surface-2); }
+  .theme-toggle:hover { background: rgba(10,14,20,0.75); }
+  .theme-toggle:active { transform: scale(0.94); }
 
   /* ---------- Layout ---------- */
   main { max-width: 900px; margin: 0 auto; padding: 24px 20px 80px; }
@@ -103,6 +116,24 @@
   .panel-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; flex-wrap: wrap; }
   .panel-title h2 { font-size: 17px; margin: 0; }
   .panel-desc { color: var(--text-muted); font-size: 13.5px; margin: 0 0 14px; }
+
+  .loading-pill {
+    display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--text-muted);
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 5px 12px;
+  }
+  .loading-pill[hidden] { display: none; }
+  .spinner {
+    width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    animation: atcb-spin .7s linear infinite;
+  }
+  @keyframes atcb-spin { to { transform: rotate(360deg); } }
+
+  .agenda-loading {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 36px 20px; color: var(--text-muted); font-size: 14px;
+  }
+  .spinner-lg { width: 16px; height: 16px; border-width: 2.5px; }
 
   .link-btn {
     background: transparent; border: none; color: var(--accent); font-size: 13px; font-weight: 700;
@@ -150,7 +181,7 @@
   /* ---------- Agenda ---------- */
   .month-group { margin-bottom: 22px; }
   .month-heading {
-    position: sticky; top: 65px; z-index: 5;
+    position: sticky; top: 0; z-index: 5;
     font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
     color: var(--text-muted); background: var(--bg); padding: 6px 2px; border-bottom: 1px solid var(--border-soft); margin-bottom: 10px;
   }
@@ -173,6 +204,7 @@
   add-to-calendar-button::part(atcb-button) { border-radius: var(--radius-pill) !important; }
 
   .empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); font-size: 14px; }
+  .show-more-wrap { display: flex; justify-content: center; margin: 12px 0 24px; }
 
   /* ---------- Modal ---------- */
   .modal-overlay {
@@ -210,24 +242,23 @@
   .footer-note { color: var(--text-muted); font-size: 13px; text-align: center; margin-top: 32px; }
 
   @media (max-width: 640px) {
-    .site-header { padding: 12px 14px; }
+    .hero { padding: 20px 16px; }
+    .hero h1 { font-size: 19px; }
     main { padding: 18px 14px 60px; }
-    .page-title { font-size: 25px; }
     .panel { padding: 16px; }
     .embed-frame iframe { height: 480px; }
     .event-row { padding: 12px; gap: 10px; }
-    .month-heading { top: 61px; }
   }
 </style>
 </head>
 <body>
 
-<header class="site-header">
-  <span class="header-title">Gymnastics Event Calendar</span>
-  <button class="theme-toggle" id="themeToggle" type="button">
-    <span id="themeIcon">☀️</span><span id="themeLabel">Light mode</span>
-  </button>
-</header>
+<div class="hero">
+  <div class="hero-inner">
+    <h1>Gymnastics Event Calendar</h1>
+    <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle light/dark mode">🌙</button>
+  </div>
+</div>
 
 <main>
   <section class="panel">
@@ -255,6 +286,7 @@
   <section class="panel">
     <div class="panel-title">
       <h2>Upcoming meets</h2>
+      <span class="loading-pill" id="loadingPill" hidden><span class="spinner"></span><span id="loadingPillText">Checking for updates</span></span>
     </div>
     <div class="toolbar">
       <div class="search-row">
@@ -264,9 +296,11 @@
     </div>
   </section>
 
-  <div id="agendaContainer"></div>
+  <div id="agendaContainer">
+    <div class="agenda-loading"><span class="spinner spinner-lg"></span><span id="agendaLoadingText">Loading meets</span></div>
+  </div>
 
-  <p class="footer-note">Meet dates and locations come from the Gymcord community calendar and are subject to change by the hosting federations.<br>Made with &lt;3 by Gymcord</p>
+  <p class="footer-note">Meet dates and locations come from the Gymcord community calendar and are subject to change by the hosting federations.<br>Made with &lt;3 by Gymcord &middot; v1.0</p>
 </main>
 
 <!-- Whole-calendar modal -->
